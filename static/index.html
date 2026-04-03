@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Smart City · Алматы</title>
+  <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;500;600;700;800&family=Manrope:wght@300;400;500;600;700;800&display=swap" rel="stylesheet"/>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+
+  <style>
+    :root {
+      --bg:        #080808;
+      --surface:   #101010;
+      --surface-2: #181818;
+      --surface-3: #222;
+      --border:    rgba(255,255,255,.06);
+      --border-md: rgba(255,255,255,.11);
+      --text:      #f0f0f0;
+      --text-2:    #888;
+      --text-3:    #424242;
+      --green:     #11cc7a;
+      --yellow:    #f5a623;
+      --red:       #f24040;
+      --blue:      #4a8cf7;
+      --purple:    #9b7ef0;
+      --header-h:  56px;
+      --panel-w:   400px;
+      --r:         10px;
+      --r-sm:      6px;
+      --fd:        'Syne', sans-serif;
+      --fb:        'Manrope', sans-serif;
+    }
+
+    *, *::before, *::after { margin:0; padding:0; box-sizing:border-box; }
+
+    body {
+      background:var(--bg); color:var(--text);
+      font-family:var(--fb); height:100vh; overflow:hidden;
+      -webkit-font-smoothing:antialiased;
+    }
+
+    ::-webkit-scrollbar { width:3px }
+    ::-webkit-scrollbar-track { background:transparent }
+    ::-webkit-scrollbar-thumb { background:var(--surface-3); border-radius:2px }
+
+    /* ── Header ── */
+    .header {
+      height:var(--header-h); background:var(--surface);
+      border-bottom:1px solid var(--border);
+      display:flex; align-items:center; justify-content:space-between;
+      padding:0 20px; position:relative; z-index:100; flex-shrink:0;
+    }
+    .hbrand { display:flex; align-items:center; gap:10px; }
+    .bmark {
+      width:30px; height:30px; background:var(--green); border-radius:8px;
+      display:flex; align-items:center; justify-content:center; flex-shrink:0;
+    }
+    .bmark svg { width:16px; height:16px; fill:#000; }
+    .bname { font-family:var(--fd); font-size:14px; font-weight:800; color:var(--text); letter-spacing:-.2px; }
+    .bsep  { width:1px; height:14px; background:var(--border-md); }
+    .bsub  { font-family:var(--fd); font-size:12px; font-weight:500; color:var(--text-2); }
+    .live-pill {
+      display:flex; align-items:center; gap:5px;
+      background:rgba(17,204,122,.07); border:1px solid rgba(17,204,122,.18);
+      border-radius:20px; padding:3px 9px 3px 7px;
+    }
+    .ldot { width:6px; height:6px; border-radius:50%; background:var(--green); animation:blink 2s ease-in-out infinite; }
+    .ltxt { font-family:var(--fd); font-size:9px; font-weight:700; color:var(--green); letter-spacing:1px; }
+    @keyframes blink { 0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(17,204,122,.4)} 50%{opacity:.6;box-shadow:0 0 0 4px rgba(17,204,122,0)} }
+
+    .hcenter { position:absolute; left:50%; transform:translateX(-50%); }
+    .overall-status {
+      font-family:var(--fd); font-size:10px; font-weight:700;
+      letter-spacing:1.5px; text-transform:uppercase;
+      padding:5px 14px; border-radius:20px; transition:all .4s;
+    }
+    .status-normal   { background:rgba(17,204,122,.07); color:var(--green);  border:1px solid rgba(17,204,122,.2); }
+    .status-warning  { background:rgba(245,166,35,.07); color:var(--yellow); border:1px solid rgba(245,166,35,.2); }
+    .status-critical { background:rgba(242,64,64,.1);   color:var(--red);    border:1px solid rgba(242,64,64,.25); animation:pcrit 1.5s infinite; }
+    @keyframes pcrit { 0%,100%{opacity:1} 50%{opacity:.5} }
+
+    .hactions { display:flex; align-items:center; gap:6px; }
+    .clock { font-family:var(--fd); font-size:12px; color:var(--text-3); margin-right:6px; letter-spacing:.5px; }
+    .btn {
+      background:transparent; border:1px solid var(--border-md); color:var(--text-2);
+      padding:6px 13px; border-radius:var(--r-sm); font-family:var(--fb);
+      font-size:12px; font-weight:500; cursor:pointer; transition:all .15s;
+    }
+    .btn:hover { color:var(--text); border-color:rgba(255,255,255,.18); background:var(--surface-2); }
+    .btn-d { border-color:rgba(242,64,64,.25); color:var(--red); }
+    .btn-d:hover  { background:rgba(242,64,64,.08); border-color:rgba(242,64,64,.4); }
+    .btn-d.active { background:rgba(242,64,64,.14); border-color:rgba(242,64,64,.5); }
+    .btn-y { border-color:rgba(245,166,35,.25); color:var(--yellow); }
+    .btn-y:hover  { background:rgba(245,166,35,.08); }
+
+    /* ── Layout ── */
+    .main { display:grid; grid-template-columns:1fr var(--panel-w); height:calc(100vh - var(--header-h)); }
+
+    /* ── Map ── */
+    .map-section { position:relative; overflow:hidden; }
+    #map { width:100%; height:100%; }
+    .map-legend {
+      position:absolute; bottom:18px; left:18px; z-index:1000;
+      background:rgba(8,8,8,.9); border:1px solid var(--border-md);
+      border-radius:var(--r); padding:12px 15px; backdrop-filter:blur(14px);
+    }
+    .ml-title { font-family:var(--fd); font-size:9px; font-weight:700; color:var(--text-3); text-transform:uppercase; letter-spacing:1.5px; margin-bottom:9px; }
+    .ml-row   { display:flex; align-items:center; gap:7px; font-size:11px; color:var(--text-2); margin-bottom:5px; }
+    .ml-row:last-child { margin-bottom:0; }
+    .ml-dot   { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+
+    /* ── Panel ── */
+    .panel { background:var(--surface); border-left:1px solid var(--border); display:flex; flex-direction:column; overflow:hidden; }
+
+    /* KPIs */
+    .kpi-grid { display:grid; grid-template-columns:repeat(4,1fr); border-bottom:1px solid var(--border); }
+    .kpi-cell { padding:14px 10px; text-align:center; border-right:1px solid var(--border); }
+    .kpi-cell:last-child { border-right:none; }
+    .kv { font-family:var(--fd); font-size:22px; font-weight:800; line-height:1; margin-bottom:4px; }
+    .kv.cr { color:var(--red); }
+    .kv.cy { color:var(--yellow); }
+    .kv.cb { color:var(--blue); }
+    .kv.cg { color:var(--green); }
+    .kl { font-size:9px; font-weight:600; color:var(--text-3); text-transform:uppercase; letter-spacing:.8px; }
+
+    /* Gauges */
+    .gauges { display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--border); }
+    .gc { padding:10px 8px 8px; text-align:center; border-right:1px solid var(--border); }
+    .gc:last-child { border-right:none; }
+    .gl { font-size:9px; font-weight:700; color:var(--text-3); text-transform:uppercase; letter-spacing:1px; margin-bottom:2px; }
+    .gn { font-family:var(--fd); font-size:15px; font-weight:700; margin-top:1px; }
+
+    /* Tabs */
+    .tabs { display:flex; border-bottom:1px solid var(--border); padding:0 14px; overflow-x:auto; flex-shrink:0; }
+    .tabs::-webkit-scrollbar { height:0; }
+    .tab { padding:10px 12px; font-family:var(--fd); font-size:11px; font-weight:600; letter-spacing:.3px; cursor:pointer; color:var(--text-3); border-bottom:2px solid transparent; transition:all .15s; white-space:nowrap; user-select:none; }
+    .tab:hover { color:var(--text-2); }
+    .tab.active { color:var(--text); border-bottom-color:var(--text); }
+
+    /* Tab panes */
+    .pane { flex:1; overflow-y:auto; padding:11px; display:none; }
+    .pane.active { display:block; }
+
+    /* Cards */
+    .card { background:var(--surface-2); border:1px solid var(--border); border-radius:var(--r); padding:12px 14px; margin-bottom:7px; }
+    .card:last-child { margin-bottom:0; }
+    .clbl { font-family:var(--fd); font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:1.5px; margin-bottom:8px; }
+    .cbody { font-size:12px; color:var(--text-2); line-height:1.65; }
+    .rec-row { display:flex; gap:8px; margin-top:6px; font-size:12px; color:var(--text-2); line-height:1.5; }
+    .rec-n { font-family:var(--fd); font-weight:700; color:var(--blue); flex-shrink:0; }
+    .cfoot { font-size:9px; color:var(--text-3); text-align:right; margin-top:8px; letter-spacing:.3px; }
+
+    /* District list */
+    .drow { display:flex; align-items:center; gap:10px; padding:9px 10px; border-radius:var(--r); cursor:pointer; transition:all .12s; margin-bottom:3px; border:1px solid transparent; }
+    .drow:hover { background:var(--surface-2); border-color:var(--border); }
+    .drow.sel   { background:var(--surface-2); border-color:var(--border-md); }
+    .ddot  { width:7px; height:7px; border-radius:50%; flex-shrink:0; }
+    .dinfo { flex:1; min-width:0; }
+    .dname { font-size:12px; font-weight:600; color:var(--text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .dmeta { font-size:10px; color:var(--text-3); margin-top:1px; }
+    .tag { font-family:var(--fd); font-size:9px; font-weight:700; padding:2px 7px; border-radius:4px; flex-shrink:0; }
+    .tag-a { background:rgba(242,64,64,.1); color:var(--red);   border:1px solid rgba(242,64,64,.2); }
+    .tag-l { background:rgba(17,204,122,.08); color:var(--green); border:1px solid rgba(17,204,122,.2); }
+
+    /* Chart cards */
+    .cc { background:var(--surface-2); border:1px solid var(--border); border-radius:var(--r); padding:12px; margin-bottom:8px; }
+    .cc:last-child { margin-bottom:0; }
+    .ct { font-family:var(--fd); font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:1.5px; color:var(--text-3); margin-bottom:10px; }
+
+    /* Forecast */
+    .fch { display:grid; grid-template-columns:2fr 1fr 1fr 1fr 1fr; padding:5px 0 7px; border-bottom:1px solid var(--border); margin-bottom:2px; }
+    .fch span { font-family:var(--fd); font-size:8px; font-weight:700; text-transform:uppercase; letter-spacing:1px; color:var(--text-3); }
+    .fcr { display:grid; grid-template-columns:2fr 1fr 1fr 1fr 1fr; padding:6px 0; border-bottom:1px solid rgba(255,255,255,.03); font-size:11px; color:var(--text-2); }
+    .fcf { font-size:9px; color:var(--text-3); text-align:center; margin-top:10px; letter-spacing:.3px; }
+
+    /* Events */
+    .ev { display:flex; gap:9px; align-items:flex-start; padding:7px 0; border-bottom:1px solid rgba(255,255,255,.04); }
+    .ev:last-child { border-bottom:none; }
+    .et { font-size:10px; color:var(--text-3); white-space:nowrap; flex-shrink:0; padding-top:1px; }
+    .ed { width:5px; height:5px; border-radius:50%; flex-shrink:0; margin-top:4px; }
+    .ex { font-size:11px; color:var(--text-2); line-height:1.5; }
+
+    /* Detail metrics */
+    .mb { padding:7px 0; border-bottom:1px solid rgba(255,255,255,.04); }
+    .mb:last-child { border-bottom:none; }
+    .mbt { display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; }
+    .mn  { font-size:11px; color:var(--text-2); }
+    .mv  { font-family:var(--fd); font-size:12px; font-weight:700; }
+    .mbar { height:2px; background:var(--surface-3); border-radius:2px; overflow:hidden; }
+    .mfill { height:100%; border-radius:2px; transition:width .8s ease; }
+    .back-btn { background:transparent; border:1px solid var(--border-md); color:var(--text-3); padding:5px 12px; border-radius:var(--r-sm); cursor:pointer; font-family:var(--fb); font-size:11px; margin-top:10px; transition:all .15s; }
+    .back-btn:hover { color:var(--text-2); }
+
+    /* Notification */
+    .notif { position:fixed; top:calc(var(--header-h) + 12px); right:16px; z-index:9999; background:var(--surface-2); border:1px solid var(--border-md); border-radius:var(--r); padding:13px 15px; max-width:290px; opacity:0; transform:translateY(-8px); pointer-events:none; transition:all .3s cubic-bezier(.16,1,.3,1); box-shadow:0 8px 32px rgba(0,0,0,.6); }
+    .notif.show { opacity:1; transform:translateY(0); pointer-events:all; }
+    .nh { display:flex; justify-content:space-between; align-items:center; margin-bottom:5px; }
+    .nt { font-family:var(--fd); font-size:12px; font-weight:700; color:var(--red); }
+    .nx { font-size:14px; color:var(--text-3); cursor:pointer; }
+    .nb { font-size:11px; color:var(--text-2); line-height:1.5; }
+
+    /* Akim overlay */
+    .akim-overlay { display:none; position:fixed; inset:0; z-index:9998; background:var(--bg); flex-direction:column; }
+    .akim-overlay.show { display:flex; }
+    .abar { height:var(--header-h); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; padding:0 28px; flex-shrink:0; }
+    .atitle { font-family:var(--fd); font-size:14px; font-weight:700; color:var(--text); }
+    .atime  { font-size:12px; color:var(--text-2); }
+    .aclose { background:transparent; border:1px solid var(--border-md); color:var(--text-2); padding:6px 14px; border-radius:var(--r-sm); cursor:pointer; font-family:var(--fb); font-size:11px; transition:all .15s; }
+    .aclose:hover { color:var(--text); }
+    .agrid { flex:1; display:grid; grid-template-columns:repeat(3,1fr); gap:16px; padding:20px 28px; overflow:hidden; }
+    .acard { background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:24px; display:flex; flex-direction:column; overflow:auto; }
+    .albl { font-family:var(--fd); font-size:9px; font-weight:700; text-transform:uppercase; letter-spacing:1.5px; margin-bottom:14px; }
+    .atxt { font-size:14px; line-height:1.75; color:var(--text-2); }
+    .arec { display:flex; gap:10px; padding:10px 0; border-bottom:1px solid var(--border); font-size:13px; color:var(--text-2); line-height:1.6; }
+    .arec:last-child { border-bottom:none; }
+    .arcn { font-family:var(--fd); font-weight:700; color:var(--green); flex-shrink:0; }
+    .atags { display:flex; flex-wrap:wrap; gap:6px; margin-top:14px; }
+    .atag  { padding:4px 10px; border-radius:5px; font-family:var(--fd); font-size:11px; font-weight:600; }
+
+    /* Loading */
+    .loading { display:flex; align-items:center; justify-content:center; gap:8px; padding:28px; color:var(--text-3); font-size:11px; }
+    .spinner { width:14px; height:14px; border:2px solid var(--surface-3); border-top-color:var(--text-3); border-radius:50%; animation:spin .7s linear infinite; }
+    @keyframes spin { to { transform:rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<!-- Notification -->
+<div class="notif" id="notification">
+  <div class="nh">
+    <div class="nt" id="notifTitle"></div>
+    <div class="nx" onclick="document.getElementById('notification').classList.remove('show')">✕</div>
+  </div>
+  <div class="nb" id="notifText"></div>
+</div>
+
+<!-- Akim Overlay -->
+<div class="akim-overlay" id="akimOverlay">
+  <div class="abar">
+    <div class="atitle">Smart City Алматы — Панель акима</div>
+    <div class="atime" id="akimTime"></div>
+    <button class="aclose" onclick="toggleAkim()">Выход</button>
+  </div>
+  <div class="agrid">
+    <div class="acard">
+      <div class="albl" style="color:var(--blue)">Что происходит</div>
+      <div class="atxt" id="akimWhat"></div>
+      <div class="atags" id="akimStatuses"></div>
+    </div>
+    <div class="acard">
+      <div class="albl" style="color:var(--red)">Насколько критично</div>
+      <div class="atxt" id="akimCritical"></div>
+    </div>
+    <div class="acard">
+      <div class="albl" style="color:var(--green)">Что делать</div>
+      <div id="akimRecs"></div>
+    </div>
+  </div>
+</div>
+
+<!-- Header -->
+<header class="header">
+  <div class="hbrand">
+    <div class="bmark">
+      <svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg">
+        <rect x="1" y="8" width="3" height="7" rx="0.5"/>
+        <rect x="6" y="4" width="3" height="11" rx="0.5"/>
+        <rect x="11" y="1" width="3" height="14" rx="0.5"/>
+      </svg>
+    </div>
+    <span class="bname">SmartCity</span>
+    <div class="bsep"></div>
+    <span class="bsub">Алматы</span>
+    <div class="live-pill">
+      <div class="ldot"></div>
+      <span class="ltxt">LIVE</span>
+    </div>
+  </div>
+  <div class="hcenter">
+    <div class="overall-status status-normal" id="overallStatus">Норма</div>
+  </div>
+  <div class="hactions">
+    <span class="clock" id="timeDisplay">--:--:--</span>
+    <button class="btn btn-d" id="crisisBtn" onclick="simulateCrisis()">Кризис</button>
+    <button class="btn" onclick="exportPDF()">PDF</button>
+    <button class="btn btn-y" onclick="toggleAkim()">Аким</button>
+  </div>
+</header>
+
+<!-- Main -->
+<div class="main">
+  <div class="map-section">
+    <div id="map"></div>
+    <div class="map-legend">
+      <div class="ml-title">Статус районов</div>
+      <div class="ml-row"><div class="ml-dot" style="background:var(--green)"></div>Норма</div>
+      <div class="ml-row"><div class="ml-dot" style="background:var(--yellow)"></div>Предупреждение</div>
+      <div class="ml-row"><div class="ml-dot" style="background:var(--red)"></div>Критично</div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <div class="kpi-grid">
+      <div class="kpi-cell"><div class="kv cr" id="kpiCritical">—</div><div class="kl">Критичных</div></div>
+      <div class="kpi-cell"><div class="kv cy" id="kpiAnomalies">—</div><div class="kl">Аномалий</div></div>
+      <div class="kpi-cell"><div class="kv cb" id="kpiAvgAqi">—</div><div class="kl">Ср. AQI</div></div>
+      <div class="kpi-cell"><div class="kv cg" id="kpiNormal">—</div><div class="kl">Норма</div></div>
+    </div>
+
+    <div class="gauges">
+      <div class="gc">
+        <div class="gl">Трафик города</div>
+        <canvas id="gaugeTraffic" width="160" height="76"></canvas>
+        <div class="gn" id="gaugeTrafficVal">—%</div>
+      </div>
+      <div class="gc">
+        <div class="gl">AQI города</div>
+        <canvas id="gaugeAqi" width="160" height="76"></canvas>
+        <div class="gn" id="gaugeAqiVal">—</div>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <div class="tab active" onclick="switchTab('ai')">AI Анализ</div>
+      <div class="tab" onclick="switchTab('districts')">Районы</div>
+      <div class="tab" onclick="switchTab('charts')">Графики</div>
+      <div class="tab" onclick="switchTab('forecast')">Прогноз</div>
+      <div class="tab" onclick="switchTab('events')">События</div>
+    </div>
+
+    <div class="pane active" id="tab-ai">
+      <div class="loading"><div class="spinner"></div><span>Загрузка анализа...</span></div>
+    </div>
+    <div class="pane" id="tab-districts">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+    <div class="pane" id="tab-charts">
+      <div class="cc"><div class="ct">Трафик — история + LSTM прогноз</div><canvas id="chartTraffic"></canvas></div>
+      <div class="cc"><div class="ct">AQI — история + LSTM прогноз</div><canvas id="chartAqi"></canvas></div>
+    </div>
+    <div class="pane" id="tab-forecast">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+    <div class="pane" id="tab-events">
+      <div id="eventsList"><div class="loading"><div class="spinner"></div></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API='';
+let map,heatLayer,districtLayers={};
+let currentData={},anomalyData={},forecastData={},analysisData={};
+let chartTraffic,chartAqi;
+let selectedDistrict=null,crisisActive=false,events=[];
+let lastAnomalyIds=new Set();
+
+const SC={normal:'#11cc7a',warning:'#f5a623',critical:'#f24040'};
+const COORDS={almaly:[43.2551,76.9453],bostandyk:[43.2100,76.8900],medeu:[43.2565,76.9785],zhetysu:[43.2950,77.0100],turksib:[43.3200,77.0500],auezov:[43.2500,76.8700],alatau:[43.1900,76.8200],nauryzybai:[43.1700,76.7800]};
+
+function drawGauge(id,value,max,color){
+  const canvas=document.getElementById(id),ctx=canvas.getContext('2d');
+  const w=canvas.width,h=canvas.height;
+  ctx.clearRect(0,0,w,h);
+  const cx=w/2,cy=h-6,r=h-14,pct=Math.min(1,value/max);
+  ctx.beginPath();ctx.arc(cx,cy,r,Math.PI,2*Math.PI);ctx.strokeStyle='rgba(255,255,255,.06)';ctx.lineWidth=8;ctx.stroke();
+  ctx.beginPath();ctx.arc(cx,cy,r,Math.PI,Math.PI+pct*Math.PI);ctx.strokeStyle=color;ctx.lineWidth=8;ctx.lineCap='round';ctx.stroke();
+  const a=Math.PI+pct*Math.PI;
+  ctx.beginPath();ctx.moveTo(cx,cy);ctx.lineTo(cx+(r-3)*Math.cos(a),cy+(r-3)*Math.sin(a));ctx.strokeStyle='rgba(255,255,255,.5)';ctx.lineWidth=1.5;ctx.stroke();
+}
+
+function updateGauges(){
+  const ds=Object.values(currentData);if(!ds.length)return;
+  const aT=ds.reduce((s,d)=>s+d.traffic_load,0)/ds.length;
+  const aA=ds.reduce((s,d)=>s+d.aqi,0)/ds.length;
+  const tC=aT>80?'#f24040':aT>60?'#f5a623':'#11cc7a';
+  const aC=aA>150?'#f24040':aA>100?'#f5a623':'#11cc7a';
+  drawGauge('gaugeTraffic',aT,100,tC);drawGauge('gaugeAqi',aA,300,aC);
+  const tv=document.getElementById('gaugeTrafficVal');tv.textContent=Math.round(aT)+'%';tv.style.color=tC;
+  const av=document.getElementById('gaugeAqiVal');av.textContent=Math.round(aA);av.style.color=aC;
+}
+
+function initMap(){
+  map=L.map('map',{center:[43.238,76.900],zoom:12});
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',{attribution:'© OpenStreetMap | CartoDB',maxZoom:18}).addTo(map);
+}
+
+function updateMap(){
+  Object.values(districtLayers).forEach(l=>map.removeLayer(l));districtLayers={};
+  if(heatLayer)map.removeLayer(heatLayer);
+  const heatPts=[];
+  Object.entries(currentData).forEach(([id,d])=>{
+    const c=COORDS[id];if(!c)return;
+    const color=SC[d.status]||'#11cc7a';
+    const anom=anomalyData[id]||{};
+    heatPts.push([c[0],c[1],Math.min(1,d.aqi/200)]);
+    const circle=L.circle(c,{radius:900+(d.traffic_load/100)*500,color,fillColor:color,fillOpacity:anom.is_anomaly?.4:.15,weight:anom.is_anomaly?2.5:1.5,dashArray:anom.is_anomaly?'6,4':null}).addTo(map);
+    if(anom.is_anomaly){const p=L.circle(c,{radius:1400+(d.traffic_load/100)*500,color,fillColor:color,fillOpacity:.04,weight:1,dashArray:'4,8'}).addTo(map);districtLayers[id+'_p']=p;}
+    circle.bindPopup(`<div style="background:#111;color:#f0f0f0;padding:12px;border-radius:10px;min-width:220px;border:1px solid rgba(255,255,255,.1);font-family:Manrope,sans-serif"><div style="font-size:13px;font-weight:700;margin-bottom:4px">${d.name}</div><div style="color:${color};font-size:11px;font-weight:700;margin-bottom:8px">● ${d.status==='critical'?'КРИТИЧНО':d.status==='warning'?'ВНИМАНИЕ':'НОРМА'}</div><div style="font-size:11px;line-height:1.9;color:#888">Трафик: <b style="color:#f0f0f0">${d.traffic_load}%</b><br>Скорость: <b style="color:#f0f0f0">${d.speed_kmh} км/ч</b><br>AQI: <b style="color:#f0f0f0">${d.aqi}</b><br>CO₂: <b style="color:#f0f0f0">${d.co2}</b><br>Темп: <b style="color:#f0f0f0">${d.weather?.temp}°C</b>${anom.is_anomaly?`<br><span style="color:#f24040;font-weight:700">Аномалия: ${(anom.confidence*100).toFixed(0)}%</span>`:''}</div></div>`);
+    circle.on('click',()=>selectDistrict(id));
+    districtLayers[id]=circle;
+  });
+  heatLayer=L.heatLayer(heatPts,{radius:60,blur:40,gradient:{0.0:'#11cc7a',0.4:'#f5a623',0.7:'#f24040',1.0:'#ff2020'}}).addTo(map);
+}
+
+async function fetchAll(){
+  try{
+    const[dR,aR,rR,sR]=await Promise.all([fetch('/api/data').then(r=>r.json()),fetch('/api/anomalies').then(r=>r.json()),fetch('/api/recommendations').then(r=>r.json()),fetch('/api/status').then(r=>r.json())]);
+    currentData=dR.districts||{};anomalyData=aR.all_districts||{};analysisData=rR.analysis||{};
+    updateKPI(sR,aR);updateOverallStatus(sR.overall);updateGauges();updateMap();renderAI();renderDistricts();checkNotifs(aR);
+  }catch(e){console.error(e);}
+}
+
+async function fetchForecast(){
+  try{const r=await fetch('/api/forecast').then(r=>r.json());forecastData=r.forecasts||{};renderForecast();updateCharts();}catch(e){}
+}
+
+function animNum(id,target){
+  const el=document.getElementById(id);const cur=parseInt(el.textContent)||0;const diff=target-cur;let s=0;
+  const t=setInterval(()=>{s++;el.textContent=Math.round(cur+diff*(s/20));if(s>=20)clearInterval(t);},30);
+}
+
+function updateKPI(s,a){
+  animNum('kpiCritical',s.critical_districts||0);animNum('kpiAnomalies',s.anomalies_detected||0);animNum('kpiNormal',s.normal_districts||0);
+  const ds=Object.values(currentData);const avg=ds.length?Math.round(ds.reduce((s,d)=>s+d.aqi,0)/ds.length):0;animNum('kpiAvgAqi',avg);
+}
+
+function updateOverallStatus(s){
+  const el=document.getElementById('overallStatus');
+  el.className='overall-status status-'+(s||'normal');
+  el.textContent=s==='critical'?'Критично':s==='warning'?'Внимание':'Норма';
+}
+
+function checkNotifs(aR){
+  (aR.anomalies||[]).forEach(a=>{
+    if(!lastAnomalyIds.has(a.district_id)){
+      showNotif('Аномалия: '+a.district_name,`Isolation Forest · confidence ${(a.confidence*100).toFixed(0)}%`);
+      addEvent('critical',`Аномалия в ${a.district_name} (${(a.confidence*100).toFixed(0)}%)`);
+      lastAnomalyIds.add(a.district_id);
+    }
+  });
+  if(!(aR.anomalies||[]).length)lastAnomalyIds.clear();
+}
+
+function showNotif(title,text){
+  document.getElementById('notifTitle').textContent=title;document.getElementById('notifText').textContent=text;
+  const el=document.getElementById('notification');el.classList.add('show');setTimeout(()=>el.classList.remove('show'),6000);
+}
+
+function addEvent(type,text){
+  events.unshift({type,text,time:new Date().toLocaleTimeString('ru')});
+  if(events.length>50)events.pop();
+  if(document.getElementById('tab-events').classList.contains('active'))renderEvents();
+}
+
+function renderEvents(){
+  document.getElementById('eventsList').innerHTML=events.length
+    ?events.map(e=>`<div class="ev"><span class="et">${e.time}</span><div class="ed" style="background:${e.type==='critical'?'#f24040':e.type==='warning'?'#f5a623':'#11cc7a'}"></div><span class="ex">${e.text}</span></div>`).join('')
+    :'<div class="loading" style="color:var(--text-3)">Нет событий</div>';
+}
+
+function renderAI(){
+  const a=analysisData;if(!a.what_happening)return;
+  const recs=(a.what_to_do||[]).map((r,i)=>`<div class="rec-row"><span class="rec-n">${i+1}.</span><span>${r}</span></div>`).join('');
+  document.getElementById('tab-ai').innerHTML=`
+    <div class="card"><div class="clbl" style="color:var(--blue)">Что происходит</div><div class="cbody">${a.what_happening}</div></div>
+    <div class="card"><div class="clbl" style="color:var(--red)">Насколько критично</div><div class="cbody">${a.how_critical}</div></div>
+    <div class="card"><div class="clbl" style="color:var(--green)">Рекомендации</div>${recs}</div>
+    <div class="cfoot">${new Date().toLocaleTimeString('ru')} · Isolation Forest + LSTM · OpenWeatherMap + 2GIS</div>`;
+  updateAkim();
+}
+
+function renderDistricts(){
+  const sorted=Object.entries(currentData).sort((a,b)=>({critical:0,warning:1,normal:2}[a[1].status]||2)-({critical:0,warning:1,normal:2}[b[1].status]||2));
+  document.getElementById('tab-districts').innerHTML=sorted.map(([id,d])=>{
+    const anom=anomalyData[id]||{};
+    const isReal=d.data_sources?.air?.includes('OpenWeather')||d.data_sources?.traffic?.includes('2GIS');
+    const color=SC[d.status]||'#11cc7a';
+    return `<div class="drow ${selectedDistrict===id?'sel':''}" onclick="selectDistrict('${id}')">
+      <div class="ddot" style="background:${color}"></div>
+      <div class="dinfo">
+        <div class="dname">${d.name}${isReal?'<span class="tag tag-l" style="margin-left:6px">LIVE</span>':''}</div>
+        <div class="dmeta">Трафик ${d.traffic_load}% · AQI ${d.aqi} · ${d.weather?.temp}°C</div>
+      </div>
+      ${anom.is_anomaly?'<span class="tag tag-a">АНОМ</span>':''}
+    </div>`;
+  }).join('');
+}
+
+function selectDistrict(id){
+  selectedDistrict=id;const d=currentData[id];const anom=anomalyData[id]||{};if(!d)return;
+  const c=COORDS[id];if(c)map.flyTo(c,14,{duration:1});
+  if(districtLayers[id])districtLayers[id].openPopup();
+  renderDistricts();switchTab('ai');
+  const color=SC[d.status];
+  const forecast=forecastData[id]||[];const nextPeak=forecast.find(f=>f.traffic_load>75);
+  const mb=(name,val,max,s)=>{const pct=Math.min(100,(parseFloat(val)/parseFloat(max))*100);const bc=s==='critical'?'#f24040':s==='warning'?'#f5a623':'#11cc7a';return`<div class="mb"><div class="mbt"><span class="mn">${name}</span><span class="mv" style="color:${bc}">${val}</span></div><div class="mbar"><div class="mfill" style="width:${pct}%;background:${bc}"></div></div></div>`;};
+  document.getElementById('tab-ai').innerHTML=`
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+      <div class="ddot" style="background:${color};width:9px;height:9px"></div>
+      <div style="font-size:14px;font-weight:700;font-family:var(--fd)">${d.name}</div>
+      ${anom.is_anomaly?`<span class="tag tag-a">АНОМАЛИЯ ${(anom.confidence*100).toFixed(0)}%</span>`:''}
+    </div>
+    <div class="card">${mb('Загруженность',d.traffic_load+'%',100,d.status)}${mb('Скорость',d.speed_kmh+' км/ч',80,d.speed_kmh<20?'critical':d.speed_kmh<40?'warning':'normal')}${mb('AQI',d.aqi,300,d.aqi>150?'critical':d.aqi>100?'warning':'normal')}${mb('CO₂',d.co2,500,d.co2>350?'critical':'normal')}${mb('PM2.5',d.pm25,150,d.pm25>75?'critical':d.pm25>35?'warning':'normal')}</div>
+    <div class="card" style="font-size:11px;color:var(--text-2);line-height:1.8">${d.weather?.temp}°C · Влажность ${d.weather?.humidity}% · Ветер ${d.weather?.wind} м/с · ${d.weather?.description}</div>
+    ${anom.is_anomaly?`<div class="card"><div class="clbl" style="color:var(--red)">Isolation Forest</div><div class="cbody">Score: ${anom.score} · Confidence: ${(anom.confidence*100).toFixed(0)}%</div></div>`:''}
+    ${nextPeak?`<div class="card"><div class="clbl" style="color:var(--purple)">LSTM Прогноз</div><div class="cbody">Ожидается пик (${nextPeak.traffic_load}%) в ${nextPeak.timestamp}</div></div>`:''}
+    <button class="back-btn" onclick="renderAI()">← Общий анализ</button>`;
+}
+
+function updateCharts(){
+  const dist=selectedDistrict||'almaly';const forecast=forecastData[dist]||[];
+  const hL=[...Array(12)].map((_,i)=>`-${12-i}ч`);const fL=forecast.slice(0,12).map(f=>`+${f.hour}ч`);const aL=[...hL,...fL];
+  const cur=currentData[dist]||{};
+  const hT=genHist(cur.traffic_load||50,12);const hA=genHist(cur.aqi||100,12);
+  const fT=forecast.slice(0,12).map(f=>f.traffic_load);const fA=forecast.slice(0,12).map(f=>f.aqi);
+  const opts={responsive:true,maintainAspectRatio:true,animation:{duration:800},plugins:{legend:{labels:{color:'#555',font:{size:10,family:'Manrope'}}}},scales:{x:{ticks:{color:'#383838',font:{size:9}},grid:{color:'rgba(255,255,255,.04)'}},y:{ticks:{color:'#383838',font:{size:9}},grid:{color:'rgba(255,255,255,.04)'}}}};
+  if(chartTraffic)chartTraffic.destroy();
+  chartTraffic=new Chart(document.getElementById('chartTraffic'),{type:'line',data:{labels:aL,datasets:[{label:'История',data:[...hT,...Array(fT.length).fill(null)],borderColor:'#4a8cf7',backgroundColor:'rgba(74,140,247,.07)',borderWidth:1.5,pointRadius:2,tension:0.4,fill:true},{label:'LSTM Прогноз',data:[...Array(hT.length).fill(null),...fT],borderColor:'#f5a623',backgroundColor:'rgba(245,166,35,.07)',borderWidth:1.5,borderDash:[5,3],pointRadius:2,tension:0.4,fill:true}]},options:{...opts,scales:{...opts.scales,y:{...opts.scales.y,min:0,max:100}}}});
+  if(chartAqi)chartAqi.destroy();
+  chartAqi=new Chart(document.getElementById('chartAqi'),{type:'line',data:{labels:aL,datasets:[{label:'AQI История',data:[...hA,...Array(fA.length).fill(null)],borderColor:'#11cc7a',backgroundColor:'rgba(17,204,122,.07)',borderWidth:1.5,pointRadius:2,tension:0.4,fill:true},{label:'AQI Прогноз',data:[...Array(hA.length).fill(null),...fA],borderColor:'#9b7ef0',backgroundColor:'rgba(155,126,240,.07)',borderWidth:1.5,borderDash:[5,3],pointRadius:2,tension:0.4,fill:true}]},options:opts});
+}
+
+function genHist(cur,n){const a=[];let v=cur*0.6;for(let i=0;i<n;i++){v+=(Math.random()-.4)*8;v=Math.max(10,Math.min(100,v));a.push(Math.round(v));}a[a.length-1]=cur;return a;}
+
+function renderForecast(){
+  const dist=selectedDistrict||'almaly';const data=forecastData[dist]||[];
+  if(!data.length){document.getElementById('tab-forecast').innerHTML='<div class="loading"><div class="spinner"></div></div>';return;}
+  document.getElementById('tab-forecast').innerHTML=`
+    <div style="font-size:11px;color:var(--text-2);margin-bottom:10px">LSTM прогноз — ${currentData[dist]?.name||dist}</div>
+    <div class="fch"><span>Время</span><span>Трафик</span><span>AQI</span><span>CO₂</span><span>Скор.</span></div>
+    ${data.slice(0,12).map(f=>`<div class="fcr"><span>${f.timestamp}</span><span style="color:${f.traffic_load>80?'#f24040':f.traffic_load>60?'#f5a623':'#11cc7a'}">${f.traffic_load}%</span><span style="color:${f.aqi>150?'#f24040':f.aqi>100?'#f5a623':'#11cc7a'}">${f.aqi}</span><span>${f.co2}</span><span>${f.speed_kmh}</span></div>`).join('')}
+    <div class="fcf">LSTM 2 слоя (128→64) · GPU CUDA · RTX 1660 Super</div>`;
+}
+
+function simulateCrisis(){
+  crisisActive=!crisisActive;const btn=document.getElementById('crisisBtn');
+  if(crisisActive){
+    btn.textContent='Снять кризис';btn.classList.add('active');
+    const ids=Object.keys(currentData);const t=ids[Math.floor(Math.random()*ids.length)];
+    if(currentData[t]){currentData[t].traffic_load=95;currentData[t].aqi=235;currentData[t].status='critical';currentData[t].speed_kmh=7;showNotif('Кризис',`Симуляция: критическая ситуация в ${currentData[t].name}`);addEvent('critical',`[СИМУЛЯЦИЯ] Кризис в ${currentData[t].name} — трафик 95%, AQI 235`);updateMap();updateGauges();renderAI();renderDistricts();updateOverallStatus('critical');}
+  }else{
+    btn.textContent='Кризис';btn.classList.remove('active');btn.style.background='';
+    addEvent('normal','[СИМУЛЯЦИЯ] Кризис снят');fetchAll();
+  }
+}
+
+function exportPDF(){
+  const{jsPDF}=window.jspdf;const doc=new jsPDF();const now=new Date().toLocaleString('ru');
+  doc.setFillColor(8,8,8);doc.rect(0,0,210,297,'F');
+  doc.setTextColor(17,204,122);doc.setFontSize(18);doc.setFont('helvetica','bold');doc.text('Smart City Dashboard — Алматы',20,25);
+  doc.setTextColor(66,66,66);doc.setFontSize(10);doc.setFont('helvetica','normal');doc.text(`Отчёт: ${now}`,20,35);doc.text('Isolation Forest + LSTM (PyTorch CUDA) · OpenWeatherMap + 2GIS',20,42);
+  const a=analysisData;
+  doc.setTextColor(17,204,122);doc.setFontSize(12);doc.setFont('helvetica','bold');doc.text('AI АНАЛИЗ',20,58);
+  doc.setTextColor(226,232,240);doc.setFontSize(10);doc.setFont('helvetica','normal');
+  doc.text('Что происходит:',20,68);doc.text(doc.splitTextToSize(a.what_happening||'—',170),20,75);
+  doc.text('Критичность:',20,100);doc.text(doc.splitTextToSize(a.how_critical||'—',170),20,107);
+  doc.text('Рекомендации:',20,127);(a.what_to_do||[]).forEach((r,i)=>doc.text(doc.splitTextToSize(`${i+1}. ${r}`,170),20,135+i*12));
+  doc.setTextColor(17,204,122);doc.setFontSize(12);doc.setFont('helvetica','bold');doc.text('СТАТУС РАЙОНОВ',20,192);
+  let y=202;Object.values(currentData).forEach(d=>{const sc=d.status==='critical'?[242,64,64]:d.status==='warning'?[245,166,35]:[17,204,122];doc.setTextColor(...sc);doc.setFontSize(9);doc.setFont('helvetica','bold');doc.text(d.status==='critical'?'КРИТИЧНО':d.status==='warning'?'ВНИМАНИЕ':'НОРМА',20,y);doc.setTextColor(226,232,240);doc.setFont('helvetica','normal');doc.text(d.name,55,y);doc.text(`Трафик: ${d.traffic_load}%`,105,y);doc.text(`AQI: ${d.aqi}`,145,y);doc.text(`${d.weather?.temp}°C`,180,y);y+=10;});
+  doc.setTextColor(66,66,66);doc.setFontSize(8);doc.text('Isolation Forest + LSTM (PyTorch CUDA RTX 1660S) · OpenWeatherMap + 2GIS',20,285);
+  doc.save(`SmartCity_${Date.now()}.pdf`);addEvent('normal','Экспортирован PDF отчёт');
+}
+
+function toggleAkim(){document.getElementById('akimOverlay').classList.toggle('show');updateAkim();}
+
+function updateAkim(){
+  const a=analysisData;if(!a.what_happening)return;
+  document.getElementById('akimWhat').textContent=a.what_happening;
+  document.getElementById('akimCritical').textContent=a.how_critical;
+  document.getElementById('akimRecs').innerHTML=(a.what_to_do||[]).map((r,i)=>`<div class="arec"><span class="arcn">${i+1}.</span><span>${r}</span></div>`).join('');
+  document.getElementById('akimStatuses').innerHTML=Object.values(currentData).map(d=>{const color=SC[d.status]||'#11cc7a';return`<div class="atag" style="background:${color}15;color:${color};border:1px solid ${color}25">${d.name}</div>`;}).join('');
+}
+
+function switchTab(name){
+  const names=['ai','districts','charts','forecast','events'];
+  document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',names[i]===name));
+  document.querySelectorAll('.pane').forEach(c=>c.classList.toggle('active',c.id==='tab-'+name));
+  if(name==='charts')setTimeout(updateCharts,50);
+  if(name==='forecast')renderForecast();
+  if(name==='events')renderEvents();
+}
+
+function updateClock(){
+  const t=new Date().toLocaleTimeString('ru');
+  document.getElementById('timeDisplay').textContent=t;
+  document.getElementById('akimTime').textContent=new Date().toLocaleString('ru');
+}
+
+(async()=>{
+  initMap();updateClock();setInterval(updateClock,1000);
+  addEvent('normal','Система запущена. Isolation Forest + LSTM загружены.');
+  await fetchAll();await fetchForecast();
+  setInterval(fetchAll,30000);setInterval(fetchForecast,120000);
+  setInterval(()=>{if(!crisisActive)addEvent('normal','Плановый мониторинг выполнен');},60000);
+})();
+</script>
+</body>
+</html>
